@@ -69,7 +69,11 @@
             transition: background 0.2s;
         }
 
-        .drop-box img { width: 85%; height: 85%; object-fit: contain; }
+        .drop-box img {
+            width: 85%;
+            height: 85%;
+            object-fit: contain;
+        }
 
         .center-ui {
             position: absolute;
@@ -125,8 +129,16 @@
             background: var(--next-color);
         }
 
-        #next-btn svg { width: 30px; height: 30px; fill: white; }
-        .btn:active { transform: translateY(4px); box-shadow: none; }
+        #next-btn svg {
+            width: 30px;
+            height: 30px;
+            fill: white;
+        }
+
+        .btn:active {
+            transform: translateY(4px);
+            box-shadow: none;
+        }
 
         .ingredient {
             position: absolute;
@@ -136,7 +148,7 @@
             border: 3px solid #ddd;
             border-radius: 15px;
             padding: 5px;
-            cursor: grab;
+            cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -146,12 +158,11 @@
             box-sizing: border-box;
         }
 
-        .ingredient img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-
-        .dragging {
-            cursor: grabbing;
-            z-index: 999;
-            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        .ingredient img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            pointer-events: none;
         }
     </style>
 </head>
@@ -176,6 +187,7 @@
             <div class="drop-box" data-player="p1"></div>
         </div>
     </div>
+
     <div id="p2" class="player-side">
         <div class="score-board">P2: <span id="s2">0</span></div>
         <div class="drop-zone-container">
@@ -193,13 +205,16 @@ const foods = [
     { img: "images/strawberrycrumbleimage.png", ingredients: ["images/strawberry.png","images/flour.png","images/butter.png","images/cream.png","images/sugar.png"] }
 ];
 
-const allIngredients = ["images/butter.png","images/cream.png","images/sugar.png","images/banana.png","images/blueberry.png","images/strawberry.png","images/chocolate.png","images/peanut butter.png","images/flour.png"];
+const allIngredients = [
+    "images/butter.png","images/cream.png","images/sugar.png",
+    "images/banana.png","images/blueberry.png","images/strawberry.png",
+    "images/chocolate.png","images/peanut butter.png","images/flour.png"
+];
 
 let foodIndex = 0;
 let score1 = 0;
 let score2 = 0;
 let active = false;
-let moveIntervals = [];
 
 const startBtn = document.getElementById("start-btn");
 
@@ -207,20 +222,21 @@ startBtn.onclick = () => {
     if (active) return;
     active = true;
     startBtn.style.opacity = "0.5";
-    startBtn.innerText = "Dragging...";
+    startBtn.innerText = "Playing...";
     spawnAll("p1");
     spawnAll("p2");
 };
 
 document.getElementById("next-btn").onclick = () => {
     active = false;
-    moveIntervals.forEach(clearInterval);
-    moveIntervals = [];
     document.querySelectorAll(".ingredient").forEach(el => el.remove());
+
     foodIndex = (foodIndex + 1) % foods.length;
     document.getElementById("food-display").src = foods[foodIndex].img;
+
     startBtn.style.opacity = "1";
     startBtn.innerText = "Made With";
+
     resetBoxes();
 };
 
@@ -234,6 +250,7 @@ function createFloatingIngredient(src, sideId) {
     el.className = "ingredient";
     el.innerHTML = `<img src="${src}">`;
     el.dataset.src = src;
+    el.dataset.side = sideId;
 
     let x = Math.random() * 60 + 20;
     let y = Math.random() * 40 + 20;
@@ -243,58 +260,46 @@ function createFloatingIngredient(src, sideId) {
     parent.appendChild(el);
 
     const move = setInterval(() => {
-        if (el.classList.contains('dragging')) return;
-        x += vx; y += vy;
+        if (!el.isConnected || el.dataset.used) return;
+
+        x += vx;
+        y += vy;
+
         if (x < 5 || x > 85) vx *= -1;
         if (y < 15 || y > 75) vy *= -1;
+
         el.style.left = x + "%";
         el.style.top = y + "%";
     }, 16);
-    
-    moveIntervals.push(move);
 
-    // FIX: Multi-drag logic
-    el.addEventListener('mousedown', (e) => {
-        if (!active) return;
-        el.classList.add('dragging');
-        
-        const rect = parent.getBoundingClientRect();
-        
-        const moveHandler = (moveEvent) => {
-            // Subtract the parent's Left and Top to keep drag relative to the player side
-            const localX = moveEvent.clientX - rect.left - 50; 
-            const localY = moveEvent.clientY - rect.top - 50;
-            el.style.left = localX + "px";
-            el.style.top = localY + "px";
-        };
+    el.addEventListener("click", () => {
+        if (!active || el.dataset.used) return;
+        el.dataset.used = "true";
 
-        const upHandler = (upEvent) => {
-            window.removeEventListener('mousemove', moveHandler);
-            window.removeEventListener('mouseup', upHandler);
-            el.classList.remove('dragging');
-            checkDrop(upEvent.clientX, upEvent.clientY, src, sideId);
-        };
+        const src = el.dataset.src;
+        const side = el.dataset.side;
 
-        window.addEventListener('mousemove', moveHandler);
-        window.addEventListener('mouseup', upHandler);
-    });
-}
+        const boxes = document.querySelectorAll(`.drop-box[data-player="${side}"]`);
 
-function checkDrop(x, y, src, sideId) {
-    const boxes = document.querySelectorAll(`.drop-box[data-player="${sideId}"]`);
-    boxes.forEach(box => {
-        const rect = box.getBoundingClientRect();
-        if (x > rect.left && x < rect.right && y > rect.top && y < rect.bottom) {
-            const isCorrect = foods[foodIndex].ingredients.includes(src);
-            if (isCorrect) {
-                box.style.background = "#2ed573";
+        for (let box of boxes) {
+            if (box.childElementCount === 0) {
+
+                const isCorrect = foods[foodIndex].ingredients.includes(src);
+
                 box.innerHTML = `<img src="${src}">`;
-                if (sideId === "p1") score1++; else score2++;
-            } else {
-                box.style.background = "#ff4757";
-                if (sideId === "p1") score1--; else score2--;
+
+                if (isCorrect) {
+                    box.style.background = "#2ed573";
+                    if (side === "p1") score1++; else score2++;
+                } else {
+                    box.style.background = "#ff4757";
+                    if (side === "p1") score1--; else score2--;
+                }
+
+                updateScore();
+                el.remove();
+                break;
             }
-            updateScore();
         }
     });
 }
